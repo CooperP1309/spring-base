@@ -272,9 +272,10 @@ if ($use_docker) {
     # The Compose project name names the container and its default volume, so
     # each distinct server on this host needs its own.
     Write-Host "Each Spring Base server on this host needs its own database container name."
+    Write-Host
     $nameDone = $false
     while (-not $nameDone) {
-        $nameChoice = Read-Host "Use default database container name [y]: $project_name (y/n)"
+        $nameChoice = Read-Host "Use the default database container name '$project_name'? (Y/n)"
         if ($nameChoice -match '^[Nn]') {
             while ($true) {
                 $project_name = Read-Host "Container name"

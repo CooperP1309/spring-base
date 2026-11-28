@@ -283,8 +283,9 @@ if [[ $use_docker == true ]]; then
     # The Compose project name names the container and its default volume, so
     # each distinct server on this host needs its own.
     echo "Each Spring Base server on this host needs its own database container name."
+    echo
     while true; do
-        read -rp "Use default database container name [y]: $project_name (y/n): " name_choice \
+        read -rp "Use the default database container name '$project_name'? (Y/n): " name_choice \
             || { echo "Error: no input." >&2; exit 1; }
         case "$name_choice" in
             [Yy]* | "" ) ;;
