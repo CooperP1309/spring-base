@@ -278,24 +278,55 @@ fi
 
 db_password_prompt="Enter your database password"
 reset_volume=false
-volume_name=springboot_mysql-data
+project_name=springbase
 if [[ $use_docker == true ]]; then
-    # A running MySQL from an earlier setup would hold its host port (and its volume).
-    running_ids=$(docker ps -q --filter "label=com.docker.compose.project=springboot")
-    if [[ -n $running_ids ]]; then
-        echo "The MySQL container from an earlier setup is still running."
-        echo "Stop the Spring app first if it is running, then stop the container."
-        read -rp "Stop the container now? (y/n): " stop_choice || { echo "Error: no input." >&2; exit 1; }
-        case "$stop_choice" in
-            [Yy]* ) docker stop $running_ids >/dev/null || exit 1 ;;
-            * ) echo "Exiting..."; exit 1 ;;
+    # The Compose project name names the container and its default volume, so
+    # each distinct server on this host needs its own.
+    echo "Each Spring Base server on this host needs its own database container name."
+    while true; do
+        read -rp "Use default database container name [y]: $project_name (y/n): " name_choice \
+            || { echo "Error: no input." >&2; exit 1; }
+        case "$name_choice" in
+            [Yy]* | "" ) ;;
+            [Nn]* )
+                while true; do
+                    read -rp "Container name: " project_name || { echo "Error: no input." >&2; exit 1; }
+                    if [[ $project_name =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+                        break
+                    fi
+                    echo "Error: use lowercase letters, digits, '_' or '-' (starting with a letter or digit)." >&2
+                done
+                ;;
+            * ) echo "Please answer 'y' or 'n'." >&2; continue ;;
         esac
-        echo
-    fi
 
+        # A running MySQL from an earlier setup with this name would hold its
+        # host port (and its volume).
+        running_ids=$(docker ps -q --filter "label=com.docker.compose.project=$project_name")
+        [[ -z $running_ids ]] && break
+        echo
+        echo "The MySQL container '$project_name' from an earlier setup is still running."
+        echo "To run another server alongside it, choose a different container name."
+        echo "Otherwise stop the Spring app using it first, then stop the container."
+        while true; do
+            read -rp "[s] Stop it   [c] Choose a different name   [q] Quit: " stop_choice \
+                || { echo "Error: no input." >&2; exit 1; }
+            case "$stop_choice" in
+                [Ss]* ) docker stop $running_ids >/dev/null || exit 1; break 2 ;;
+                [Cc]* ) project_name=springbase; echo; continue 2 ;;
+                [Qq]* ) echo "Exiting..."; exit 1 ;;
+                * ) echo "Please answer 's', 'c' or 'q'." >&2 ;;
+            esac
+        done
+    done
+    echo
+fi
+default_volume_name=${project_name}_mysql-data
+volume_name=$default_volume_name
+if [[ $use_docker == true ]]; then
     # MYSQL_ROOT_PASSWORD only takes effect when the volume is empty.
-    if docker volume inspect springboot_mysql-data >/dev/null 2>&1; then
-        echo "Existing MySQL data found (Docker volume springboot_mysql-data)."
+    if docker volume inspect "$default_volume_name" >/dev/null 2>&1; then
+        echo "Existing MySQL data found (Docker volume $default_volume_name)."
         echo "MySQL only applies a new password to an empty volume. Would you like to:"
         echo
         while true; do
@@ -528,12 +559,13 @@ else
 fi
 printf '  %-26s %s\n' "Spring server port:" "$server_port"
 if [[ $use_docker == true ]]; then
+    printf '  %-26s %s\n' "Database container name:" "$project_name"
     printf '  %-26s %s\n' "MySQL host port:" "$db_port"
     if [[ $reset_volume == true ]]; then
         printf '  %-26s %s\n' "Existing MySQL data:" "DELETE (reset)"
-    elif [[ $volume_name != springboot_mysql-data ]]; then
+    elif [[ $volume_name != "$default_volume_name" ]]; then
         printf '  %-26s %s\n' "MySQL volume:" "$volume_name (new)"
-    elif docker volume inspect springboot_mysql-data >/dev/null 2>&1; then
+    elif docker volume inspect "$default_volume_name" >/dev/null 2>&1; then
         printf '  %-26s %s\n' "Existing MySQL data:" "keep"
     fi
 else
@@ -569,18 +601,16 @@ esac
 echo
 
 if [[ $reset_volume == true ]]; then
-    # Runs before compose.yaml is regenerated, so 'down -v' uses the old file.
+    # Targets the chosen project and volume directly: the old compose.yaml may
+    # belong to a different container name, so 'docker compose down -v' could
+    # wipe the wrong server's data. Containers still reference the volume, so
+    # remove them first.
     echo "Deleting existing MySQL data..."
-    if [[ -f ./compose.yaml ]]; then
-        docker compose down -v
-    fi
-    # Fallback (no compose file, or one with a different project): containers
-    # still reference the volume, so remove them first.
-    if docker volume inspect springboot_mysql-data >/dev/null 2>&1; then
-        old_ids=$(docker ps -aq --filter "label=com.docker.compose.project=springboot")
-        [[ -n $old_ids ]] && docker rm -f $old_ids >/dev/null
-        docker volume rm springboot_mysql-data >/dev/null \
-            || { echo "Error: could not delete volume springboot_mysql-data." >&2; exit 1; }
+    old_ids=$(docker ps -aq --filter "label=com.docker.compose.project=$project_name")
+    [[ -n $old_ids ]] && docker rm -f $old_ids >/dev/null
+    if docker volume inspect "$default_volume_name" >/dev/null 2>&1; then
+        docker volume rm "$default_volume_name" >/dev/null \
+            || { echo "Error: could not delete volume $default_volume_name." >&2; exit 1; }
     fi
     echo "MySQL data deleted."
     echo
@@ -596,7 +626,7 @@ if [[ $use_docker == true ]]; then
     # together: Compose support fails at startup without a compose file.
     cat > ./compose.yaml <<EOF
 # compose.yaml - GENERATED by setup. Do not commit. Re-running setup overwrites it.
-name: springboot   # fixed project name, so the container labels stay stable
+name: $project_name   # database container name chosen during setup
 
 services:
   mysql:
@@ -700,6 +730,7 @@ echo "--------- Setup Complete ---------"
 if [[ $use_docker == true ]]; then
     echo "Database mode:      Docker (Spring Boot Docker Compose)"
     echo "Spring server port: $server_port"
+    echo "MySQL container:    $project_name"
     echo "MySQL host port:    $db_port"
 else
     echo "Database mode:      Self-managed MySQL"

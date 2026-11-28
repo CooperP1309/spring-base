@@ -13,6 +13,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;   
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.URI;
@@ -97,6 +98,8 @@ public class GlobalExceptionHandler
             log.warn("Expired JWT exception: {}", exception.getMessage());
             errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
             errorDetail.setProperty("description", "The JWT token has expired");
+
+            return "redirect:/error-page";
         }
 
         if (errorDetail == null)
