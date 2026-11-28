@@ -20,6 +20,25 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfiguration
 {
+    /*  Public endpoints that never look at who the user is.
+     *
+     *  JwtAuthenticationFilter skips these entirely (see shouldNotFilter there),
+     *  so a stale/expired/forged jwt cookie can't block someone from reaching
+     *  the landing or login pages.
+     *
+     *  DO NOT add "/" here: HomeController reads the authenticated user on "/"
+     *  to route between home-page and landing-page. Anything that needs to know
+     *  if the user is logged in must stay off this list.
+     */
+    public static final String[] JWT_EXEMPT_ENDPOINTS = {
+        "/js/**", "/css/**", "/images/**", "/webjars/**", "/favicon.ico",
+        "/landing-page",
+        "/auth/login", "/auth/login-page",
+        "/auth/register", "/auth/register-page",
+        "/auth/forgot-password",
+        "/auth/verify/**", "/auth/reset-password/**"
+    };
+
     private final AuthenticationProvider authenticationProvider;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final CsrfProtectionFilter csrfProtectionFilter;
@@ -50,15 +69,8 @@ public class SecurityConfiguration
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
                 
-                // keeping js matchers incase we want I need them for a future project
-                .requestMatchers("/js/**", "/css/**", "/images/**", "/webjars/**", "/favicon.ico").permitAll()
-                .requestMatchers("/", "/landing-page").permitAll()
-                .requestMatchers(
-                    "/auth/login", "/auth/login-page",
-                    "/auth/register", "/auth/register-page",
-                    "/auth/forgot-password",
-                    "/auth/verify/**", "/auth/reset-password/**"
-                ).permitAll()
+                .requestMatchers(JWT_EXEMPT_ENDPOINTS).permitAll()
+                .requestMatchers("/").permitAll()
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )

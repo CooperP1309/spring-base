@@ -2,7 +2,7 @@ package com.example.app.authentication.exceptions;
 
 import com.example.app.authentication.configs.JwtCookie;
 import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.security.SignatureException;
+import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -86,20 +86,31 @@ public class GlobalExceptionHandler
             errorDetail.setProperty("description", "You are not authorized to access this resource");
         }
 
-        if (exception instanceof SignatureException) 
+        if (exception instanceof JwtException)
         {
-            log.warn("Signature exception: {}", exception.getMessage());
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "The JWT signature is invalid");
-        }
+            /*  Covers expired, bad signature, malformed, etc. (all extend JwtException).
+             *
+             *  Same treatment as UsernameNotFoundException above: bounce to the
+             *  landing page AND clear the cookie, otherwise the browser resends
+             *  the bad jwt on every following request.
+             *
+             *  NOTE: returning "redirect:/..." does NOT work in a
+             *  @RestControllerAdvice - it's written as a literal response body.
+             *  A 302 ResponseEntity is needed instead.
+             */
+            if (exception instanceof ExpiredJwtException)
+            {
+                log.info("Expired JWT, redirecting to landing page: {}", exception.getMessage());
+            }
+            else
+            {
+                log.warn("Invalid JWT, redirecting to landing page: {}", exception.getMessage());
+            }
 
-        if (exception instanceof ExpiredJwtException) 
-        {
-            log.warn("Expired JWT exception: {}", exception.getMessage());
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "The JWT token has expired");
-
-            return "redirect:/error-page";
+            return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                    .location(URI.create("/landing-page"))
+                    .header(HttpHeaders.SET_COOKIE, jwtCookie.clear().toString())
+                    .build();
         }
 
         if (errorDetail == null)

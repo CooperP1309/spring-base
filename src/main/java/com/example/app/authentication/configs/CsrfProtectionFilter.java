@@ -2,6 +2,7 @@ package com.example.app.authentication.configs;
 
 import com.example.app.authentication.services.JwtService;
 import com.example.app.authentication.services.SecretGeneratorService;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -72,18 +73,31 @@ public class CsrfProtectionFilter extends OncePerRequestFilter
          *  (Assuming the name matches that in jwtCookie.Name)
          */
         String jwtCookieValue = readCookie(request, JwtCookie.NAME);
-        String expectedToken;
+        String expectedToken = null;
 
         if (jwtCookieValue != null)
         {
-            /*  This validation proceeds the jwt token validation. 
-             *  Hence, we can assume a non-malformed token by this point.
+            /*  We can NOT assume the jwt is valid here. JwtAuthenticationFilter
+             *  skips public endpoints (SecurityConfiguration.JWT_EXEMPT_ENDPOINTS),
+             *  so an expired/forged cookie can reach this point unchecked.
              *
-             *  See JwtService for documentation on how the below works.
+             *  If it doesn't parse, treat the browser as anonymous. That's no
+             *  weaker than the normal pre-login flow, and GET + POST on the same
+             *  page resolve the token the same way, so forms still match.
+             *
+             *  See JwtService for documentation on how extraction works.
              */
-            expectedToken = jwtService.extractCsrfToken(jwtCookieValue);
+            try
+            {
+                expectedToken = jwtService.extractCsrfToken(jwtCookieValue);
+            }
+            catch (JwtException | IllegalArgumentException exception)
+            {
+                log.debug("Unusable jwt cookie, falling back to anonymous csrf token: {}", exception.getMessage());
+            }
         }
-        else
+
+        if (expectedToken == null)
         {
             expectedToken = resolveAnonymousToken(request, response);
         }
