@@ -77,6 +77,11 @@ public class GlobalExceptionHandler
             log.warn("Account status exception: {}", exception.getMessage());
             errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
             errorDetail.setProperty("description", "The account is locked");
+
+            return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                .location(URI.create("/landing-page"))
+                .header(HttpHeaders.SET_COOKIE, jwtCookie.clear().toString())
+                .build();
         }
 
         if (exception instanceof AccessDeniedException) 
@@ -84,20 +89,14 @@ public class GlobalExceptionHandler
             log.warn("Access denied exception: {}", exception.getMessage());
             errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
             errorDetail.setProperty("description", "You are not authorized to access this resource");
+
+            return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                .location(URI.create("/landing-page"))
+                .build();
         }
 
         if (exception instanceof JwtException)
         {
-            /*  Covers expired, bad signature, malformed, etc. (all extend JwtException).
-             *
-             *  Same treatment as UsernameNotFoundException above: bounce to the
-             *  landing page AND clear the cookie, otherwise the browser resends
-             *  the bad jwt on every following request.
-             *
-             *  NOTE: returning "redirect:/..." does NOT work in a
-             *  @RestControllerAdvice - it's written as a literal response body.
-             *  A 302 ResponseEntity is needed instead.
-             */
             if (exception instanceof ExpiredJwtException)
             {
                 log.info("Expired JWT, redirecting to landing page: {}", exception.getMessage());
