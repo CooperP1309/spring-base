@@ -12,3 +12,6 @@ src/main/resources/application.properties
 SECURITY_AUDIT.md
 CLAUDE.md
 /.claude
+
+# IDE Stuff
+/.vscode

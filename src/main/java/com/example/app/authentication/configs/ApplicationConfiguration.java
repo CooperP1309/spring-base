@@ -1,7 +1,7 @@
 package com.example.app.authentication.configs;
 
-
 import com.example.app.authentication.repositories.UserRepository;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
