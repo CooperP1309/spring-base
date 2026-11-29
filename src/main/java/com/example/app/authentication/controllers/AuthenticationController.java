@@ -460,7 +460,7 @@ public class AuthenticationController
      *  This allows the user to clear their session and sends them back to the
      *  public landing page.
      */
-    public ResponseEntity logout()
+    public ResponseEntity<Void> logout()
     {
         return ResponseEntity.status(HttpStatusCode.valueOf(302))
                 .location(URI.create("/landing-page"))
