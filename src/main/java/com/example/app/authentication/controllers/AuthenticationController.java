@@ -33,12 +33,14 @@ import org.apache.commons.validator.routines.EmailValidator;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.RequestParam;   
+import org.springframework.http.HttpStatusCode;
 
 /* ===== java libs =====*/
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import java.util.Optional;
+import java.net.URI;
 
 @RequestMapping("/auth")
 @Controller

@@ -71,7 +71,7 @@ public class SecurityConfiguration
                 
                 .requestMatchers(JWT_EXEMPT_ENDPOINTS).permitAll()
                 .requestMatchers("/").permitAll()
-                .requestMatchers("/auth/logout").hasRole("USER").hasRole("ADMIN")
+                .requestMatchers("/auth/logout").hasAnyRole("USER", "ADMIN")
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )

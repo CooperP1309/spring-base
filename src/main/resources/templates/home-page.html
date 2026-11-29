@@ -11,6 +11,10 @@
     <h1 th:text="${username != null} ? |Welcome back, ${username}| : 'Welcome back'">Welcome back</h1>
     <p>This is a super simple website built with basic HTML. And yes, this isn't the landing page.</p>
 
+    <a th:href="@{/auth/logout}" class="btn">
+        Log Out
+    </a>
+    
     <div sec:authorize="hasRole('ADMIN')">
         <hr>
             <p>
