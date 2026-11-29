@@ -92,7 +92,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /*  NOTE FOR FUTURE ME!
      *  
      *  This function will run on every request. If the request path is apart of 
-     *  the list of exempt paths, it will return true.
+     *  the list of exempt paths, it will return true. (api from AntPathMatcher)
      *  
      *  When this function returns true, the filter class that this jwt auth filter class
      *  extends stops filtering and passes this request to the next filter in the chain.

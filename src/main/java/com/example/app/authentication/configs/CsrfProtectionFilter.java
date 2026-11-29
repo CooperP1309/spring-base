@@ -80,11 +80,9 @@ public class CsrfProtectionFilter extends OncePerRequestFilter
             /*  We can NOT assume the jwt is valid here. JwtAuthenticationFilter
              *  skips public endpoints (SecurityConfiguration.JWT_EXEMPT_ENDPOINTS),
              *  so an expired/forged cookie can reach this point unchecked.
+             *  (As of release 1.5)
              *
-             *  If it doesn't parse, treat the browser as anonymous. That's no
-             *  weaker than the normal pre-login flow, and GET + POST on the same
-             *  page resolve the token the same way, so forms still match.
-             *
+             *  If it doesn't parse, treat the browser with anonymous csrf tokens.
              *  See JwtService for documentation on how extraction works.
              */
             try
