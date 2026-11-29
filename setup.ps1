@@ -61,6 +61,33 @@ if ($use_docker) {
     }
 }
 
+# ---- OpenTelemetry (Docker mode only) ----
+# Its collector (Grafana LGTM) runs as a second service in the generated compose.yaml.
+$otel_enabled = 'false'
+if ($use_docker) {
+    Clear-Host
+    Write-Host "--------- Observability (OpenTelemetry) ---------"
+    Write-Host
+    Write-Host
+    Write-Host "OpenTelemetry can export the app's metrics, traces and logs to a local"
+    Write-Host "Grafana LGTM container (Grafana UI + OTLP collector), which Spring Boot"
+    Write-Host "starts and stops alongside MySQL."
+    Write-Host
+    Write-Host "This is optional - it uses noticeably more memory. If you skip it, the"
+    Write-Host "OpenTelemetry dependencies are left out of the build entirely."
+    Write-Host
+    while ($true) {
+        $otelChoice = Read-Host "Enable OpenTelemetry? (y/N)"
+        switch -Wildcard ($otelChoice.Trim().ToLower()) {
+            'y*' { $otel_enabled = 'true';  break }
+            'n*' { $otel_enabled = 'false'; break }
+            ''   { $otel_enabled = 'false'; break }
+            default { Write-Host "Please answer 'y' or 'n'." -ForegroundColor Red; continue }
+        }
+        break
+    }
+}
+
 function Port-InUse {
     param([int]$Port)
     $tcpConn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
@@ -390,6 +417,10 @@ $server_port = Resolve-Port "Spring server"        8005
 if ($use_docker) {
     $db_port = Resolve-Port "MySQL container host" 3307
 }
+if ($otel_enabled -eq 'true') {
+    $grafana_port = Resolve-Port "Grafana UI" 3000
+    $otlp_port    = Resolve-Port "OTLP HTTP"  4318
+}
 
 # ---- SMTP setup ----
 Clear-Host
@@ -575,6 +606,11 @@ if ($use_docker) {
             Write-Host ("  {0,-26} {1}" -f "Existing MySQL data:", "keep")
         }
     }
+    Write-Host ("  {0,-26} {1}" -f "OpenTelemetry:",       $otel_enabled)
+    if ($otel_enabled -eq 'true') {
+        Write-Host ("  {0,-26} {1}" -f "Grafana UI:",      "http://localhost:$grafana_port")
+        Write-Host ("  {0,-26} {1}" -f "OTLP HTTP port:",  $otlp_port)
+    }
 } else {
     Write-Host ("  {0,-26} {1}" -f "MySQL server:",        "${db_host}:${db_port}")
     Write-Host ("  {0,-26} {1}" -f "MySQL username:",      $db_username)
@@ -639,6 +675,18 @@ if ($use_docker) {
     # then YAML single-quote it, doubling any embedded single quotes.
     $yaml_password = "'" + $db_password.Replace('$', '$$').Replace("'", "''") + "'"
 
+    $otelService = ''
+    if ($otel_enabled -eq 'true') {
+        $otelService = @"
+
+  grafana-lgtm:
+    image: 'grafana/otel-lgtm:latest'
+    ports:
+      - "${grafana_port}:3000"
+      - "${otlp_port}:4318"
+"@
+    }
+
     # compose.yaml and spring.docker.compose.enabled=true are always written
     # together: Compose support fails at startup without a compose file.
     # Must stay identical to the generator in setup.sh.
@@ -665,6 +713,7 @@ services:
       start_period: 30s
     labels:
       org.springframework.boot.jdbc.parameters: "serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false"
+$otelService
 
 volumes:
   mysql-data:
@@ -693,6 +742,24 @@ spring.datasource.password=$db_password
 "@
 }
 
+# The .otel-enabled marker activates the 'otel' Maven profile in pom.xml,
+# which adds the OpenTelemetry dependencies.
+$otelMarker = Join-Path $PSScriptRoot ".otel-enabled"
+if ($otel_enabled -eq 'true') {
+    New-Item -ItemType File -Force -Path $otelMarker | Out-Null
+    $otelProps = @"
+# Exports metrics, traces and logs over OTLP HTTP to the grafana-lgtm
+# container in compose.yaml (Grafana UI: http://localhost:$grafana_port).
+management.otlp.metrics.export.url=http://localhost:${otlp_port}/v1/metrics
+management.opentelemetry.tracing.export.otlp.endpoint=http://localhost:${otlp_port}/v1/traces
+management.opentelemetry.logging.export.otlp.endpoint=http://localhost:${otlp_port}/v1/logs
+management.tracing.sampling.probability=1.0
+"@
+} else {
+    Remove-Item -Force -ErrorAction SilentlyContinue -Path $otelMarker
+    $otelProps = "# Disabled during setup: the OpenTelemetry dependencies are not on the classpath."
+}
+
 @"
 # Spring Specific
 spring.application.name=springboot
@@ -706,6 +773,9 @@ $dbProps
 ## Hibernate properties
 spring.jpa.hibernate.ddl-auto=update
 spring.jpa.open-in-view=false
+
+# OpenTelemetry (Grafana LGTM via Docker Compose)
+$otelProps
 
 # JWT Configuration
 security.jwt.secret-key=$jwt_secret
@@ -759,6 +829,9 @@ if ($use_docker) {
     Write-Host "Spring server port: $server_port"
     Write-Host "MySQL container:    $project_name"
     Write-Host "MySQL host port:    $db_port"
+    if ($otel_enabled -eq 'true') {
+        Write-Host "Grafana UI:         http://localhost:$grafana_port  (login admin/admin)"
+    }
 } else {
     Write-Host "Database mode:      Self-managed MySQL"
     Write-Host "Spring server port: $server_port"
@@ -774,8 +847,14 @@ if (-not $use_docker -and (Test-Path (Join-Path $PSScriptRoot "compose.yaml"))) 
 if ($use_docker) {
     Write-Host "MySQL is defined in the generated compose.yaml. Spring Boot starts it"
     Write-Host "on 'spring-boot:run' (Docker must be running) and stops it on shutdown."
+    if ($otel_enabled -eq 'true') {
+        Write-Host "The grafana-lgtm OpenTelemetry container is started and stopped with it."
+    }
     Write-Host
 }
+Write-Host "Note: OpenTelemetry is toggled by a Maven profile; if your IDE has the"
+Write-Host "      project open, reload the Maven project to pick up the change."
+Write-Host
 Write-Host "To start the server, run the following command:"
 Write-Host
 Write-Host ".\mvnw.cmd spring-boot:run"

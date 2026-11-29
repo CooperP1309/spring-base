@@ -60,6 +60,16 @@ try running from an administrator powershell windows (just for the first startup
    ./start.sh
    ```
 
+## Observability (OpenTelemetry)
+
+If you choose the Docker Compose database option, setup also asks whether to enable OpenTelemetry. Answering yes:
+
+- adds a `grafana-lgtm` container (Grafana UI + OTLP collector) to the generated `compose.yaml`, which Spring Boot starts and stops alongside MySQL
+- writes the OTLP export endpoints for metrics, traces and logs to `application.properties`
+- creates a `.otel-enabled` marker file that activates the `otel` Maven profile, which adds the OpenTelemetry dependencies
+
+Grafana is then available at `http://localhost:3000` (login `admin`/`admin`), or on whichever port setup picked if 3000 was taken. Answering no, or using your own MySQL server, leaves the dependencies out of the build entirely. If your IDE has the project open, reload the Maven project after changing this setting.
+
 ## Setting up your SMTP
 
 Both setup scripts prompt for the same SMTP configuration, used to send account-verification and password reset emails to users. You'll be asked to pick a provider:
