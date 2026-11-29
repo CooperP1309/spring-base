@@ -267,28 +267,62 @@ if (-not $use_docker) {
 # ---- Existing Docker MySQL (Docker mode) ----
 $db_password_prompt = "Enter your database password"
 $reset_volume = $false
-$volume_name = "springboot_mysql-data"
+$project_name = "springbase"
 if ($use_docker) {
-    # A running MySQL from an earlier setup would hold its host port (and its volume).
-    $runningIds = @(docker ps -q --filter "label=com.docker.compose.project=springboot" 2>$null)
-    if ($runningIds.Count -gt 0) {
-        Write-Host "The MySQL container from an earlier setup is still running." -ForegroundColor Yellow
-        Write-Host "Stop the Spring app first if it is running, then stop the container."
-        $stopChoice = Read-Host "Stop the container now? (y/n)"
-        if ($stopChoice -match '^[Yy]') {
-            docker stop $runningIds | Out-Null
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-        } else {
-            Write-Host "Exiting..."
-            exit 1
+    # The Compose project name names the container and its default volume, so
+    # each distinct server on this host needs its own.
+    Write-Host "Each Spring Base server on this host needs its own database container name."
+    Write-Host
+    $nameDone = $false
+    while (-not $nameDone) {
+        $nameChoice = Read-Host "Use the default database container name '$project_name'? (Y/n)"
+        if ($nameChoice -match '^[Nn]') {
+            while ($true) {
+                $project_name = Read-Host "Container name"
+                if ($project_name -cmatch '^[a-z0-9][a-z0-9_-]*$') { break }
+                Write-Host "Error: use lowercase letters, digits, '_' or '-' (starting with a letter or digit)." -ForegroundColor Red
+            }
+        } elseif ($nameChoice -ne '' -and $nameChoice -notmatch '^[Yy]') {
+            Write-Host "Please answer 'y' or 'n'." -ForegroundColor Red
+            continue
         }
-        Write-Host
-    }
 
+        # A running MySQL from an earlier setup with this name would hold its
+        # host port (and its volume).
+        $runningIds = @(docker ps -q --filter "label=com.docker.compose.project=$project_name" 2>$null)
+        if ($runningIds.Count -eq 0) { break }
+        Write-Host
+        Write-Host "The MySQL container '$project_name' from an earlier setup is still running." -ForegroundColor Yellow
+        Write-Host "To run another server alongside it, choose a different container name."
+        Write-Host "Otherwise stop the Spring app using it first, then stop the container."
+        while ($true) {
+            $stopChoice = Read-Host "[s] Stop it   [c] Choose a different name   [q] Quit"
+            if ($stopChoice -match '^[Ss]') {
+                docker stop $runningIds | Out-Null
+                if ($LASTEXITCODE -ne 0) { exit 1 }
+                $nameDone = $true
+                break
+            } elseif ($stopChoice -match '^[Cc]') {
+                $project_name = "springbase"
+                Write-Host
+                break
+            } elseif ($stopChoice -match '^[Qq]') {
+                Write-Host "Exiting..."
+                exit 1
+            } else {
+                Write-Host "Please answer 's', 'c' or 'q'." -ForegroundColor Red
+            }
+        }
+    }
+    Write-Host
+}
+$default_volume_name = "${project_name}_mysql-data"
+$volume_name = $default_volume_name
+if ($use_docker) {
     # MYSQL_ROOT_PASSWORD only takes effect when the volume is empty.
-    docker volume inspect springboot_mysql-data 2>&1 | Out-Null
+    docker volume inspect $default_volume_name 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
-        Write-Host "Existing MySQL data found (Docker volume springboot_mysql-data)." -ForegroundColor Yellow
+        Write-Host "Existing MySQL data found (Docker volume $default_volume_name)." -ForegroundColor Yellow
         Write-Host "MySQL only applies a new password to an empty volume. Would you like to:"
         while ($true) {
             Write-Host "[k] Keep the data (enter the CURRENT database password next)"
@@ -529,13 +563,14 @@ if ($use_docker) {
 }
 Write-Host ("  {0,-26} {1}" -f "Spring server port:",      $server_port)
 if ($use_docker) {
+    Write-Host ("  {0,-26} {1}" -f "Database container name:", $project_name)
     Write-Host ("  {0,-26} {1}" -f "MySQL host port:",     $db_port)
     if ($reset_volume) {
         Write-Host ("  {0,-26} {1}" -f "Existing MySQL data:", "DELETE (reset)")
-    } elseif ($volume_name -ne "springboot_mysql-data") {
+    } elseif ($volume_name -ne $default_volume_name) {
         Write-Host ("  {0,-26} {1}" -f "MySQL volume:", "$volume_name (new)")
     } else {
-        docker volume inspect springboot_mysql-data 2>&1 | Out-Null
+        docker volume inspect $default_volume_name 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) {
             Write-Host ("  {0,-26} {1}" -f "Existing MySQL data:", "keep")
         }
@@ -580,21 +615,18 @@ $propsFile = Join-Path $propsDir "application.properties"
 $tlsLine = if ($smtp_tls_prop) { $smtp_tls_prop } else { '' }
 
 if ($reset_volume) {
-    # Runs before compose.yaml is regenerated, so 'down -v' uses the old file.
+    # Targets the chosen project and volume directly: the old compose.yaml may
+    # belong to a different container name, so 'docker compose down -v' could
+    # wipe the wrong server's data. Containers still reference the volume, so
+    # remove them first.
     Write-Host "Deleting existing MySQL data..."
-    $oldCompose = Join-Path $PSScriptRoot "compose.yaml"
-    if (Test-Path $oldCompose) {
-        docker compose --file $oldCompose down -v
-    }
-    # Fallback (no compose file, or one with a different project): containers
-    # still reference the volume, so remove them first.
-    docker volume inspect springboot_mysql-data 2>&1 | Out-Null
+    $oldIds = @(docker ps -aq --filter "label=com.docker.compose.project=$project_name" 2>$null)
+    if ($oldIds.Count -gt 0) { docker rm -f $oldIds | Out-Null }
+    docker volume inspect $default_volume_name 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
-        $oldIds = @(docker ps -aq --filter "label=com.docker.compose.project=springboot" 2>$null)
-        if ($oldIds.Count -gt 0) { docker rm -f $oldIds | Out-Null }
-        docker volume rm springboot_mysql-data | Out-Null
+        docker volume rm $default_volume_name | Out-Null
         if ($LASTEXITCODE -ne 0) {
-            Write-Error "Could not delete volume springboot_mysql-data."
+            Write-Error "Could not delete volume $default_volume_name."
             exit 1
         }
     }
@@ -612,7 +644,7 @@ if ($use_docker) {
     # Must stay identical to the generator in setup.sh.
     $composeYaml = @"
 # compose.yaml - GENERATED by setup. Do not commit. Re-running setup overwrites it.
-name: springboot   # fixed project name, so the container labels stay stable
+name: $project_name   # database container name chosen during setup
 
 services:
   mysql:
@@ -725,6 +757,7 @@ Write-Host "--------- Setup Complete ---------"
 if ($use_docker) {
     Write-Host "Database mode:      Docker (Spring Boot Docker Compose)"
     Write-Host "Spring server port: $server_port"
+    Write-Host "MySQL container:    $project_name"
     Write-Host "MySQL host port:    $db_port"
 } else {
     Write-Host "Database mode:      Self-managed MySQL"

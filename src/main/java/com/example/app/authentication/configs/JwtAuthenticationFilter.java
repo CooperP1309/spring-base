@@ -17,11 +17,22 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 
 import java.io.IOException;
 
 @Component
+/*  NOTE FOR FUTURE ME!
+ *  
+ *  If you didn't gather arleady, this class extends the request filter class
+ *  and is able to intercept http requests because it was added to the security chain (WOW!)
+ *  The OncePerRequestFilter has a function called "doFilter" which runs every time.
+ *  When this runs, it will also run "shouldNotFilter()" which we have overridden below.
+ *  This function returns a bool, which on true prevents the doInternalFilter from running. 
+ */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
+
     private final HandlerExceptionResolver handlerExceptionResolver;
 
     private final JwtService jwtService;
@@ -76,6 +87,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (Exception exception) {
             handlerExceptionResolver.resolveException(request, response, null, exception);
         }
+    }
+
+    /*  NOTE FOR FUTURE ME!
+     *  
+     *  This function will run on every request. If the request path is apart of 
+     *  the list of exempt paths, it will return true. (api from AntPathMatcher)
+     *  
+     *  When this function returns true, the filter class that this jwt auth filter class
+     *  extends stops filtering and passes this request to the next filter in the chain.
+     */
+    @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        String path = request.getServletPath();
+
+        for (String pattern : SecurityConfiguration.JWT_EXEMPT_ENDPOINTS) {
+            if (PATH_MATCHER.match(pattern, path)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private String resolveToken(HttpServletRequest request) {

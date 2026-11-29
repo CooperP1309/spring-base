@@ -2,7 +2,7 @@ package com.example.app.authentication.exceptions;
 
 import com.example.app.authentication.configs.JwtCookie;
 import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.security.SignatureException;
+import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -13,6 +13,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;   
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.URI;
@@ -76,6 +77,11 @@ public class GlobalExceptionHandler
             log.warn("Account status exception: {}", exception.getMessage());
             errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
             errorDetail.setProperty("description", "The account is locked");
+
+            return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                .location(URI.create("/landing-page"))
+                .header(HttpHeaders.SET_COOKIE, jwtCookie.clear().toString())
+                .build();
         }
 
         if (exception instanceof AccessDeniedException) 
@@ -83,20 +89,27 @@ public class GlobalExceptionHandler
             log.warn("Access denied exception: {}", exception.getMessage());
             errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
             errorDetail.setProperty("description", "You are not authorized to access this resource");
+
+            return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                .location(URI.create("/landing-page"))
+                .build();
         }
 
-        if (exception instanceof SignatureException) 
+        if (exception instanceof JwtException)
         {
-            log.warn("Signature exception: {}", exception.getMessage());
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "The JWT signature is invalid");
-        }
+            if (exception instanceof ExpiredJwtException)
+            {
+                log.info("Expired JWT, redirecting to landing page: {}", exception.getMessage());
+            }
+            else
+            {
+                log.warn("Invalid JWT, redirecting to landing page: {}", exception.getMessage());
+            }
 
-        if (exception instanceof ExpiredJwtException) 
-        {
-            log.warn("Expired JWT exception: {}", exception.getMessage());
-            errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-            errorDetail.setProperty("description", "The JWT token has expired");
+            return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                    .location(URI.create("/landing-page"))
+                    .header(HttpHeaders.SET_COOKIE, jwtCookie.clear().toString())
+                    .build();
         }
 
         if (errorDetail == null)
