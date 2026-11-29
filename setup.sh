@@ -182,6 +182,7 @@ resolve_port() {
         return
     fi
 
+    echo
     echo "The default $label port ($default) is already in use. Would you like to:" >&2
     while true; do
         echo "[c] Choose a custom port" >&2

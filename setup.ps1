@@ -187,6 +187,7 @@ function Resolve-Port {
 function Resolve-PortChoice {
     param([string]$Label, [int]$Default)
     if (-not (Port-InUse $Default)) { return $Default }
+    Write-Host
     Write-Host "The default $Label port ($Default) is already in use. Would you like to:" -ForegroundColor Yellow
     while ($true) {
         Write-Host "[c] Choose a custom port"
