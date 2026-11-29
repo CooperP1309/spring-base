@@ -33,12 +33,14 @@ import org.apache.commons.validator.routines.EmailValidator;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.RequestParam;   
+import org.springframework.http.HttpStatusCode;
 
 /* ===== java libs =====*/
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import java.util.Optional;
+import java.net.URI;
 
 @RequestMapping("/auth")
 @Controller
@@ -451,4 +453,18 @@ public class AuthenticationController
         return "reset-password-page";
     }
 
+    @GetMapping("/logout")
+    /*  Endpoint for logging out
+     *
+     *  The logout buttons on each page point to this endpoint (hopefully).
+     *  This allows the user to clear their session and sends them back to the
+     *  public landing page.
+     */
+    public ResponseEntity<Void> logout()
+    {
+        return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                .location(URI.create("/landing-page"))
+                .header(HttpHeaders.SET_COOKIE, jwtCookie.clear().toString())
+                .build();
+    }
 }

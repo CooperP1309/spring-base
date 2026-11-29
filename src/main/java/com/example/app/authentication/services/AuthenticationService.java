@@ -11,7 +11,6 @@ import com.example.app.authentication.exceptions.InvalidVerificationException;
 
 /* ===== spring libs ===== */
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Service;
 import lombok.extern.slf4j.Slf4j;
 import java.util.Optional;
 import java.util.Date;
-import java.time.LocalDate;
 
 @Service
 @Slf4j
