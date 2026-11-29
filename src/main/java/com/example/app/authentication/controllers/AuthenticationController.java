@@ -451,4 +451,18 @@ public class AuthenticationController
         return "reset-password-page";
     }
 
+    @GetMapping("/logout")
+    /*  Endpoint for logging out
+     *
+     *  The logout buttons on each page point to this endpoint (hopefully).
+     *  This allows the user to clear their session and sends them back to the
+     *  public landing page.
+     */
+    public ResponseEntity logout()
+    {
+        return ResponseEntity.status(HttpStatusCode.valueOf(302))
+                .location(URI.create("/landing-page"))
+                .header(HttpHeaders.SET_COOKIE, jwtCookie.clear().toString())
+                .build();
+    }
 }
