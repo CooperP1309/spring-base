@@ -11,7 +11,7 @@ A Spring Boot starter with JWT authentication, an admin portal, email verificati
 
 ## Prerequisites
 
-- **Java 21** (JDK) — required to run `mvnw`/`mvnw.cmd`
+- **Java 25** (JDK) — required to run `mvnw`/`mvnw.cmd`
 - **Docker** — must be installed with the daemon running; used to host the MySQL container
 - **Git** — to download the repository via:
    ```bash

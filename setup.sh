@@ -427,6 +427,9 @@ fi
 if [[ $otel_enabled == true ]]; then
     grafana_port=$(resolve_port "Grafana UI" 3000) || exit 1
     otlp_port=$(resolve_port "OTLP HTTP" 4318) || exit 1
+    # Spring Boot's Compose support needs the gRPC port mapped as well, even
+    # though the app exports over HTTP: startup fails if it's missing.
+    otlp_grpc_port=$(resolve_port "OTLP gRPC" 4317) || exit 1
 fi
 
 clear
@@ -602,6 +605,7 @@ if [[ $use_docker == true ]]; then
     if [[ $otel_enabled == true ]]; then
         printf '  %-26s %s\n' "Grafana UI:" "http://localhost:$grafana_port"
         printf '  %-26s %s\n' "OTLP HTTP port:" "$otlp_port"
+        printf '  %-26s %s\n' "OTLP gRPC port:" "$otlp_grpc_port"
     fi
 else
     printf '  %-26s %s\n' "MySQL server:" "$db_host:$db_port"
@@ -664,6 +668,7 @@ if [[ $use_docker == true ]]; then
     image: 'grafana/otel-lgtm:latest'
     ports:
       - \"$grafana_port:3000\"
+      - \"$otlp_grpc_port:4317\"
       - \"$otlp_port:4318\""
     fi
 
