@@ -88,8 +88,14 @@ if ($use_docker) {
     }
 }
 
+# Ports already handed out earlier in this setup run (Resolve-Port adds them).
+# Nothing is listening on them yet, so without this two services could both be
+# auto-selected onto the same free port.
+$script:claimedPorts = @()
+
 function Port-InUse {
     param([int]$Port)
+    if ($script:claimedPorts -contains $Port) { return $true }
     $tcpConn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
     if ($tcpConn) { return $true }
     if ($use_docker) {
@@ -162,14 +168,23 @@ function Prompt-FreePort {
         }
         $port = [int]$raw
         if (Port-InUse $port) {
-            Write-Host "Error: port $port is already in use, please choose another." -ForegroundColor Red
+            Write-Host "Error: port $port is already in use (or assigned to another service), please choose another." -ForegroundColor Red
             continue
         }
         return $port
     }
 }
 
+# Resolves a port and reserves it so later services in this run can't be
+# given the same one.
 function Resolve-Port {
+    param([string]$Label, [int]$Default)
+    $port = Resolve-PortChoice $Label $Default
+    $script:claimedPorts += $port
+    return $port
+}
+
+function Resolve-PortChoice {
     param([string]$Label, [int]$Default)
     if (-not (Port-InUse $Default)) { return $Default }
     Write-Host "The default $Label port ($Default) is already in use. Would you like to:" -ForegroundColor Yellow

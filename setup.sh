@@ -84,11 +84,17 @@ if [[ $use_docker == true ]]; then
     done
 fi
 
+# Ports already handed out earlier in this setup run (see claim_port). Nothing
+# is listening on them yet, so without this two services could both be
+# auto-selected onto the same free port.
+claimed_ports=""
+
 # Returns 0 (success) if the given TCP port is already taken, either by a
-# listening socket on the host or (in Docker mode) by a running Docker
-# container's published port.
+# listening socket on the host, (in Docker mode) by a running Docker
+# container's published port, or by an earlier claim_port in this run.
 port_in_use() {
     local port=$1
+    [[ " $claimed_ports " == *" $port "* ]] && return 0
     if command -v ss >/dev/null 2>&1; then
         ss -Htln | awk '{print $4}' | grep -qE "[:.]${port}\$" && return 0
     elif command -v lsof >/dev/null 2>&1; then
@@ -158,7 +164,7 @@ prompt_free_port() {
             continue
         fi
         if port_in_use "$port"; then
-            echo "Error: port $port is already in use, please choose another." >&2
+            echo "Error: port $port is already in use (or assigned to another service), please choose another." >&2
             continue
         fi
         printf '%s\n' "$port"
@@ -202,6 +208,16 @@ resolve_port() {
                 ;;
         esac
     done
+}
+
+# Resolves a port (see resolve_port), stores it in the variable named by $1
+# and reserves it so later services in this run can't be given the same one.
+# Usage: claim_port <var_name> <label> <default>
+claim_port() {
+    local port
+    port=$(resolve_port "$2" "$3") || exit 1
+    claimed_ports+=" $port"
+    printf -v "$1" '%s' "$port"
 }
 
 # Prompts for an SMTP provider and echoes "host port tlsmode" on stdout, where
@@ -420,16 +436,16 @@ while true; do
 done
 clear
 echo
-server_port=$(resolve_port "Spring server" 8005) || exit 1
+claim_port server_port "Spring server" 8005
 if [[ $use_docker == true ]]; then
-    db_port=$(resolve_port "MySQL container host" 3307) || exit 1
+    claim_port db_port "MySQL container host" 3307
 fi
 if [[ $otel_enabled == true ]]; then
-    grafana_port=$(resolve_port "Grafana UI" 3000) || exit 1
-    otlp_port=$(resolve_port "OTLP HTTP" 4318) || exit 1
+    claim_port grafana_port "Grafana UI" 3000
+    claim_port otlp_port "OTLP HTTP" 4318
     # Spring Boot's Compose support needs the gRPC port mapped as well, even
     # though the app exports over HTTP: startup fails if it's missing.
-    otlp_grpc_port=$(resolve_port "OTLP gRPC" 4317) || exit 1
+    claim_port otlp_grpc_port "OTLP gRPC" 4317
 fi
 
 clear
